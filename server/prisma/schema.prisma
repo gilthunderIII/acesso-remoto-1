@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      String   @default("TECHNICIAN") // ADMIN, TECHNICIAN, USER
+  planId    String?
+  plan      Plan?    @relation(fields: [planId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  computers Computer[]
+}
+
+model Computer {
+  id           String   @id @default(uuid())
+  name         String
+  accessCode   String   @unique // The "AnyDesk" style code
+  password     String   // Automatic generated password
+  techPassword String?  // Persistent password set by technician
+  isOnline     Boolean  @default(false)
+  lastSeen     DateTime @default(now())
+  userId       String?
+  owner        User?    @relation(fields: [userId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Plan {
+  id          String   @id @default(uuid())
+  name        String
+  price       Float
+  features    String   // JSON string or comma separated
+  users       User[]
+  createdAt   DateTime @default(now())
+}
