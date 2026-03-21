@@ -1,0 +1,9 @@
+{
+  "name": "remotely-railway",
+  "private": true,
+  "scripts": {
+    "install": "cd server && npm install",
+    "build": "cd server && npm run build",
+    "start": "cd server && npm start"
+  }
+}

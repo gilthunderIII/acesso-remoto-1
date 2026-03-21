@@ -42,16 +42,13 @@ app.get('/health', (req, res) => {
 
 // Download endpoints for the native Windows agent
 import path from 'path';
-const AGENT_DIR = path.join(process.cwd(), '..', 'agent-go');
 
-app.get('/download/agent', (req, res) => {
-  const file = path.join(AGENT_DIR, 'RemotelyAgent.exe');
-  res.download(file, 'RemotelyAgent.exe');
-});
+// Agora o instalador fica hospedado DENTRO do servidor para o Railway conseguir entregar
+const PUBLIC_DIR = path.join(process.cwd(), 'public');
 
 app.get('/download/installer', (req, res) => {
-  const file = path.join(AGENT_DIR, 'dist', 'Setup_Remotely_v1.0.0.exe');
-  res.download(file, 'Setup_Remotely_v1.0.0.exe');
+  const file = path.join(PUBLIC_DIR, 'Setup_Remotely.exe');
+  res.download(file, 'Setup_Remotely.exe');
 });
 
 

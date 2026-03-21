@@ -45,8 +45,7 @@ func loadOrCreateConfig() AgentConfig {
 
 	// Default config — point to fixed central server (TeamViewer style)
 	defaultCfg := AgentConfig{
-		// MUDANÇA: Coloque aqui o Domínio do seu servidor no Railway (use wss:// em vez de ws://)
-		ServerURL: "wss://seu-projeto.up.railway.app/agent-ws", 
+		ServerURL: "wss://acesso-remoto-1-production.up.railway.app/agent-ws", 
 	}
 
 	// Write default config to disk so user can edit it

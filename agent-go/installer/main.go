@@ -74,9 +74,8 @@ func main() {
 	}
 
 	// ── Step 2: Fixed server IP ───────────────────────────────────────────────
-	// MUDANÇA AQUI: Defina o IP fixo do seu servidor abaixo
-	serverIP := "192.168.1.100" // <-- COLOQUE O SEU IP FIXO AQUI, ex: "192.168.1.100" ou "meuservidor.com"
-	serverURL := "ws://" + serverIP + ":3001/agent-ws"
+	// Usando a URL oficial do Railway com wss://
+	serverURL := "wss://acesso-remoto-1-production.up.railway.app/agent-ws"
 
 	// ── Step 3: Check / Request Admin ─────────────────────────────────────────
 	if !isAdmin() {
@@ -104,7 +103,7 @@ func main() {
 		"Remotely Agent — Instalação Concluída",
 		"✅  Remotely Agent instalado com sucesso!\n\n"+
 			"• Localização: "+INSTALL_DIR+"\n"+
-			"• Servidor: "+serverIP+"\n"+
+			"• Servidor: "+serverURL+"\n"+
 			"• Início automático: Ativado\n"+
 			"• O agente já está em execução\n\n"+
 			"Procure o ícone azul (🔵) na bandeja do sistema, ao lado do relógio.\n"+
