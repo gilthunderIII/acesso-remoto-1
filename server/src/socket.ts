@@ -14,7 +14,20 @@ export function setupSocketHandlers(io: SocketIOServer, wss: WebSocketServer, pr
   wss.on('connection', (ws: WebSocket) => {
     console.log('New Agent WS connection');
 
-    ws.on('message', async (data) => {
+    ws.on('message', async (data, isBinary) => {
+      if (isBinary) {
+        const buffer = data as Buffer;
+        if (buffer.length > 0 && buffer.readUInt8(0) === 0) {
+          const code = socketToCode.get(ws);
+          if (code) {
+            const targetSocketId = clients.get(code);
+            if (targetSocketId) {
+              io.to(targetSocketId).emit('screen-binary', buffer.subarray(1));
+            }
+          }
+        }
+        return;
+      }
       try {
         const message = JSON.parse(data.toString());
         
@@ -82,6 +95,16 @@ export function setupSocketHandlers(io: SocketIOServer, wss: WebSocketServer, pr
   // --- SOCKET.IO HANDLERS (TECHNICIAN DASHBOARD) ---
   io.on('connection', (socket) => {
     console.log('New Dashboard connection:', socket.id);
+
+    socket.on('input-binary', (buffer: Buffer) => {
+      const accessCode = clients.get(socket.id);
+      if (accessCode) {
+        const agentWs = agents.get(accessCode);
+        if (agentWs && agentWs.readyState === WebSocket.OPEN) {
+          agentWs.send(buffer);
+        }
+      }
+    });
 
     socket.on('client-connect', async (data: { accessCode: string, password?: string, userId?: string }) => {
       const { accessCode, password, userId } = data;
