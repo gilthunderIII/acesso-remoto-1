@@ -226,13 +226,10 @@ func handleMessage(ctx context.Context, conn *websocket.Conn, msg map[string]int
 		go startStreaming(ctx, conn)
 
 	case "input":
-		rawData, ok := msg["data"]
+		inputData, ok := msg["data"].(map[string]interface{})
 		if !ok {
 			return
 		}
-		dataBytes, _ := json.Marshal(rawData)
-		var inputData map[string]interface{}
-		json.Unmarshal(dataBytes, &inputData)
 		handleInput(inputData)
 
 	case "stop":
@@ -289,11 +286,17 @@ var (
 	user32       = syscall.NewLazyDLL("user32.dll")
 	setCursorPos = user32.NewProc("SetCursorPos")
 	mouseEvent   = user32.NewProc("mouse_event")
+	keybdEvent   = user32.NewProc("keybd_event")
 )
 
 const (
-	MOUSEEVENTF_LEFTDOWN = 0x0002
-	MOUSEEVENTF_LEFTUP   = 0x0004
+	MOUSEEVENTF_MOVE      = 0x0001
+	MOUSEEVENTF_LEFTDOWN  = 0x0002
+	MOUSEEVENTF_LEFTUP    = 0x0004
+	MOUSEEVENTF_RIGHTDOWN = 0x0008
+	MOUSEEVENTF_RIGHTUP   = 0x0010
+	MOUSEEVENTF_ABSOLUTE  = 0x8000
+	KEYEVENTF_KEYUP       = 0x0002
 )
 
 func captureScreen() (string, error) {
@@ -320,10 +323,9 @@ func handleInput(data map[string]interface{}) {
 		px, okPx := data["px"].(float64)
 		py, okPy := data["py"].(float64)
 		if okPx && okPy {
-			bounds := screenshot.GetDisplayBounds(0)
-			targetX := float64(bounds.Min.X) + float64(bounds.Dx())*px
-			targetY := float64(bounds.Min.Y) + float64(bounds.Dy())*py
-			setCursorPos.Call(uintptr(targetX), uintptr(targetY))
+			targetX := uint32(px * 65535)
+			targetY := uint32(py * 65535)
+			mouseEvent.Call(MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_MOVE, uintptr(targetX), uintptr(targetY), 0, 0)
 		} else {
 			x, _ := data["x"].(float64)
 			y, _ := data["y"].(float64)
@@ -333,15 +335,32 @@ func handleInput(data map[string]interface{}) {
 		px, okPx := data["px"].(float64)
 		py, okPy := data["py"].(float64)
 		if okPx && okPy {
-			bounds := screenshot.GetDisplayBounds(0)
-			targetX := float64(bounds.Min.X) + float64(bounds.Dx())*px
-			targetY := float64(bounds.Min.Y) + float64(bounds.Dy())*py
-			setCursorPos.Call(uintptr(targetX), uintptr(targetY))
+			targetX := uint32(px * 65535)
+			targetY := uint32(py * 65535)
+			mouseEvent.Call(MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_MOVE, uintptr(targetX), uintptr(targetY), 0, 0)
 		}
 		mouseEvent.Call(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
 		mouseEvent.Call(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-	case "keypress":
-		// keypress logic can be natively added here using user32 keybd_event if needed
+	case "rightclick":
+		px, okPx := data["px"].(float64)
+		py, okPy := data["py"].(float64)
+		if okPx && okPy {
+			targetX := uint32(px * 65535)
+			targetY := uint32(py * 65535)
+			mouseEvent.Call(MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_MOVE, uintptr(targetX), uintptr(targetY), 0, 0)
+		}
+		mouseEvent.Call(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0)
+		mouseEvent.Call(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0)
+	case "keydown":
+		keyCode, ok := data["keyCode"].(float64)
+		if ok {
+			keybdEvent.Call(uintptr(byte(keyCode)), 0, 0, 0)
+		}
+	case "keyup":
+		keyCode, ok := data["keyCode"].(float64)
+		if ok {
+			keybdEvent.Call(uintptr(byte(keyCode)), 0, KEYEVENTF_KEYUP, 0)
+		}
 	}
 }
 

@@ -67,6 +67,27 @@ const RemoteViewer: React.FC = () => {
     socketRef.current?.emit('input', { type: 'click', px, py });
   };
 
+  const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (!canvasRef.current || !isConnected) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    socketRef.current?.emit('input', { type: 'rightclick', px, py });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (!isConnected) return;
+    socketRef.current?.emit('input', { type: 'keydown', keyCode: e.keyCode });
+  };
+
+  const handleKeyUp = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (!isConnected) return;
+    socketRef.current?.emit('input', { type: 'keyup', keyCode: e.keyCode });
+  };
+
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current || !isConnected) return;
     
@@ -147,9 +168,13 @@ const RemoteViewer: React.FC = () => {
               <div className="relative shadow-2xl border border-slate-800">
                 <canvas 
                   ref={canvasRef} 
+                  tabIndex={0}
                   onClick={handleCanvasClick}
+                  onContextMenu={handleContextMenu}
                   onMouseMove={handleMouseMove}
-                  className="max-w-full max-h-[85vh] cursor-crosshair" 
+                  onKeyDown={handleKeyDown}
+                  onKeyUp={handleKeyUp}
+                  className="max-w-full max-h-[85vh] cursor-crosshair outline-none" 
                 />
               </div>
             ) : (
