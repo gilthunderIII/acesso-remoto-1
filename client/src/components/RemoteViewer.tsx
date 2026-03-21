@@ -13,6 +13,7 @@ const RemoteViewer: React.FC = () => {
   const userId = searchParams.get('userId') || "tech-123";
   const socketRef = useRef<Socket | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastMoveTime = useRef<number>(0);
 
   useEffect(() => {
     const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -68,7 +69,11 @@ const RemoteViewer: React.FC = () => {
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current || !isConnected) return;
-    // Throttle move events in a real app
+    
+    const now = Date.now();
+    if (now - lastMoveTime.current < 25) return;
+    lastMoveTime.current = now;
+
     const rect = canvasRef.current.getBoundingClientRect();
     const x = Math.round((e.clientX - rect.left) * (canvasRef.current.width / rect.width));
     const y = Math.round((e.clientY - rect.top) * (canvasRef.current.height / rect.height));

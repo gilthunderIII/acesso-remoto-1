@@ -280,7 +280,7 @@ func startStreaming(ctx context.Context, conn *websocket.Conn) {
 			log.Println("Send error:", err)
 			break
 		}
-		time.Sleep(200 * time.Millisecond) // ~5 FPS
+		time.Sleep(33 * time.Millisecond) // ~30 FPS
 	}
 	log.Println("Streaming stopped")
 }
