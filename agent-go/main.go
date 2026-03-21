@@ -317,10 +317,27 @@ func handleInput(data map[string]interface{}) {
 
 	switch inputType {
 	case "move":
-		x, _ := data["x"].(float64)
-		y, _ := data["y"].(float64)
-		setCursorPos.Call(uintptr(x), uintptr(y))
+		px, okPx := data["px"].(float64)
+		py, okPy := data["py"].(float64)
+		if okPx && okPy {
+			bounds := screenshot.GetDisplayBounds(0)
+			targetX := float64(bounds.Min.X) + float64(bounds.Dx())*px
+			targetY := float64(bounds.Min.Y) + float64(bounds.Dy())*py
+			setCursorPos.Call(uintptr(targetX), uintptr(targetY))
+		} else {
+			x, _ := data["x"].(float64)
+			y, _ := data["y"].(float64)
+			setCursorPos.Call(uintptr(x), uintptr(y))
+		}
 	case "click":
+		px, okPx := data["px"].(float64)
+		py, okPy := data["py"].(float64)
+		if okPx && okPy {
+			bounds := screenshot.GetDisplayBounds(0)
+			targetX := float64(bounds.Min.X) + float64(bounds.Dx())*px
+			targetY := float64(bounds.Min.Y) + float64(bounds.Dy())*py
+			setCursorPos.Call(uintptr(targetX), uintptr(targetY))
+		}
 		mouseEvent.Call(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
 		mouseEvent.Call(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
 	case "keypress":

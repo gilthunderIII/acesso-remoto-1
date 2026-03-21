@@ -61,24 +61,24 @@ const RemoteViewer: React.FC = () => {
     if (!canvasRef.current || !isConnected) return;
     
     const rect = canvasRef.current.getBoundingClientRect();
-    const x = Math.round((e.clientX - rect.left) * (canvasRef.current.width / rect.width));
-    const y = Math.round((e.clientY - rect.top) * (canvasRef.current.height / rect.height));
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
     
-    socketRef.current?.emit('input', { type: 'click', x, y });
+    socketRef.current?.emit('input', { type: 'click', px, py });
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current || !isConnected) return;
     
     const now = Date.now();
-    if (now - lastMoveTime.current < 25) return;
+    if (now - lastMoveTime.current < 15) return;
     lastMoveTime.current = now;
 
     const rect = canvasRef.current.getBoundingClientRect();
-    const x = Math.round((e.clientX - rect.left) * (canvasRef.current.width / rect.width));
-    const y = Math.round((e.clientY - rect.top) * (canvasRef.current.height / rect.height));
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
     
-    socketRef.current?.emit('input', { type: 'move', x, y });
+    socketRef.current?.emit('input', { type: 'move', px, py });
   };
 
   return (
