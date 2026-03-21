@@ -37,7 +37,7 @@ const RemoteViewer: React.FC = () => {
 
     pc.onicecandidate = (event) => {
       if (event.candidate) {
-        socketRef.current?.emit('ice-candidate', { data: event.candidate });
+        socketRef.current?.emit('ice-candidate', event.candidate);
       }
     };
 
@@ -49,7 +49,7 @@ const RemoteViewer: React.FC = () => {
       await pc.setRemoteDescription(new RTCSessionDescription(data.data));
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      socketRef.current?.emit('answer', { data: pc.localDescription });
+      socketRef.current?.emit('answer', pc.localDescription);
     });
 
     socketRef.current.on('ice-candidate', async (data) => {

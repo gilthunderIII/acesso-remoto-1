@@ -96,5 +96,9 @@ ws.onmessage = async (event) => {
             peers[msg.clientId].close();
             delete peers[msg.clientId];
         }
+    } else if (msg.type === 'input') {
+        try {
+            window.electronAPI.sendInput(msg.data);
+        } catch(err) {}
     }
 };
