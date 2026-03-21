@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image/jpeg"
 	"log"
 	"math/rand"
 	"os"
@@ -11,11 +14,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/getlantern/systray"
+	"github.com/kbinani/screenshot"
 	"golang.org/x/sys/windows/registry"
 	"nhooyr.io/websocket"
 	"nhooyr.io/websocket/wsjson"
@@ -281,57 +285,46 @@ func startStreaming(ctx context.Context, conn *websocket.Conn) {
 	log.Println("Streaming stopped")
 }
 
+var (
+	user32       = syscall.NewLazyDLL("user32.dll")
+	setCursorPos = user32.NewProc("SetCursorPos")
+	mouseEvent   = user32.NewProc("mouse_event")
+)
+
+const (
+	MOUSEEVENTF_LEFTDOWN = 0x0002
+	MOUSEEVENTF_LEFTUP   = 0x0004
+)
+
 func captureScreen() (string, error) {
-	// Use PowerShell to capture screen as a base64 JPEG
-	psScript := `
-		Add-Type -AssemblyName System.Windows.Forms
-		Add-Type -AssemblyName System.Drawing
-		$screen = [System.Windows.Forms.Screen]::PrimaryScreen
-		$bmp = New-Object System.Drawing.Bitmap($screen.Bounds.Width, $screen.Bounds.Height)
-		$g = [System.Drawing.Graphics]::FromImage($bmp)
-		$g.CopyFromScreen($screen.Bounds.Location, [System.Drawing.Point]::Empty, $screen.Bounds.Size)
-		$ms = New-Object System.IO.MemoryStream
-		$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-		[Convert]::ToBase64String($ms.ToArray())
-	`
-	cmd := exec.Command("powershell", "-WindowStyle", "Hidden", "-NoProfile", "-Command", psScript)
-	out, err := cmd.Output()
+	bounds := screenshot.GetDisplayBounds(0)
+	img, err := screenshot.CaptureRect(bounds)
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(out)), nil
+	var buf bytes.Buffer
+	// Extra fast low-bandwidth JPEG encoding (60% quality)
+	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 60})
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
 
 // ─── Input Handling ────────────────────────────────────────────────────────────
 func handleInput(data map[string]interface{}) {
 	inputType, _ := data["type"].(string)
-	x, _ := data["x"].(float64)
-	y, _ := data["y"].(float64)
 
-	var psCmd string
 	switch inputType {
 	case "move":
-		psCmd = fmt.Sprintf(
-			`[Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(%d, %d)`,
-			int(x), int(y),
-		)
+		x, _ := data["x"].(float64)
+		y, _ := data["y"].(float64)
+		setCursorPos.Call(uintptr(x), uintptr(y))
 	case "click":
-		psCmd = `
-			$api = Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int dwFlags, int dx, int dy, int dwData, int dwExtraInfo);' -Name User32 -Namespace Win32 -PassThru
-			$api::mouse_event(0x0002, 0, 0, 0, 0)
-			$api::mouse_event(0x0004, 0, 0, 0, 0)
-		`
+		mouseEvent.Call(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+		mouseEvent.Call(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
 	case "keypress":
-		key, _ := data["key"].(string)
-		psCmd = fmt.Sprintf(
-			`Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("%s")`,
-			key,
-		)
-	}
-
-	if psCmd != "" {
-		full := fmt.Sprintf(`Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; %s`, strings.ReplaceAll(psCmd, "\n", " "))
-		exec.Command("powershell", "-WindowStyle", "Hidden", "-NoProfile", "-Command", full).Run()
+		// keypress logic can be natively added here using user32 keybd_event if needed
 	}
 }
 
