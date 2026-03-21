@@ -38,6 +38,15 @@ export function setupSocketHandlers(io: SocketIOServer, wss: WebSocketServer, pr
           case 'offer':
           case 'answer':
           case 'ice-candidate':
+            if (message.targetId) {
+              const code = socketToCode.get(ws);
+              io.to(message.targetId).emit(message.type, { 
+                senderId: code, 
+                data: message.data 
+              });
+            }
+            break;
+            
           case 'screen-frame':
             // Relay from Agent to specific Client (via Socket.io)
             if (message.targetId) {

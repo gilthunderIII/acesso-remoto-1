@@ -12,27 +12,50 @@ const RemoteViewer: React.FC = () => {
   const [error, setError] = useState('');
   const userId = searchParams.get('userId') || "tech-123";
   const socketRef = useRef<Socket | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const dataChannelRef = useRef<RTCDataChannel | null>(null);
   const lastMoveTime = useRef<number>(0);
 
   useEffect(() => {
     const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
     socketRef.current = io(API_URL);
 
-    // Handle incoming screen frames from Agent (via Server relay)
-    socketRef.current.on('screen-frame', (data) => {
-      const img = new Image();
-      img.onload = () => {
-        if (canvasRef.current) {
-          const ctx = canvasRef.current.getContext('2d');
-          const maxWidth = window.innerWidth * 0.9;
-          const scale = maxWidth / img.width;
-          canvasRef.current.width = img.width;
-          canvasRef.current.height = img.height;
-          ctx?.drawImage(img, 0, 0);
-        }
-      };
-      img.src = `data:image/jpeg;base64,${data.frame}`;
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    });
+    pcRef.current = pc;
+
+    pc.ontrack = (event) => {
+      if (videoRef.current && event.streams[0]) {
+        videoRef.current.srcObject = event.streams[0];
+      }
+    };
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        socketRef.current?.emit('ice-candidate', { data: event.candidate });
+      }
+    };
+
+    pc.ondatachannel = (event) => {
+      dataChannelRef.current = event.channel;
+    };
+
+    socketRef.current.on('offer', async (data) => {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.data));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socketRef.current?.emit('answer', { data: pc.localDescription });
+    });
+
+    socketRef.current.on('ice-candidate', async (data) => {
+      if (data.data) {
+        await pc.addIceCandidate(new RTCIceCandidate(data.data));
+      }
     });
 
     socketRef.current.on('error-msg', (data) => {
@@ -40,13 +63,13 @@ const RemoteViewer: React.FC = () => {
       setIsConnected(false);
     });
 
-    // Auto-connect if code + password are in URL
     if (accessCode && password) {
       setTimeout(() => connect(), 800);
     }
 
     return () => {
       socketRef.current?.disconnect();
+      pcRef.current?.close();
     };
   }, []);
 
@@ -57,49 +80,55 @@ const RemoteViewer: React.FC = () => {
     setError('');
   };
 
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!canvasRef.current || !isConnected) return;
-    
-    const rect = canvasRef.current.getBoundingClientRect();
+  const sendInput = (payload: any) => {
+    if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
+        dataChannelRef.current.send(JSON.stringify(payload));
+    } else {
+        socketRef.current?.emit('input', payload);
+    }
+  };
+
+  const handleVideoClick = (e: React.MouseEvent<HTMLVideoElement>) => {
+    if (!videoRef.current || !isConnected) return;
+    const rect = videoRef.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    
-    socketRef.current?.emit('input', { type: 'click', px, py });
+    sendInput({ type: 'click', px, py });
   };
 
-  const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleContextMenu = (e: React.MouseEvent<HTMLVideoElement>) => {
     e.preventDefault();
-    if (!canvasRef.current || !isConnected) return;
-    const rect = canvasRef.current.getBoundingClientRect();
+    if (!videoRef.current || !isConnected) return;
+    const rect = videoRef.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    socketRef.current?.emit('input', { type: 'rightclick', px, py });
+    sendInput({ type: 'rightclick', px, py });
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLVideoElement>) => {
     e.preventDefault();
     if (!isConnected) return;
-    socketRef.current?.emit('input', { type: 'keydown', keyCode: e.keyCode });
+    sendInput({ type: 'keydown', keyCode: e.keyCode });
   };
 
-  const handleKeyUp = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+  const handleKeyUp = (e: React.KeyboardEvent<HTMLVideoElement>) => {
     e.preventDefault();
     if (!isConnected) return;
-    socketRef.current?.emit('input', { type: 'keyup', keyCode: e.keyCode });
+    sendInput({ type: 'keyup', keyCode: e.keyCode });
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!canvasRef.current || !isConnected) return;
+  const handleMouseMove = (e: React.MouseEvent<HTMLVideoElement>) => {
+    if (!videoRef.current || !isConnected) return;
     
     const now = Date.now();
     if (now - lastMoveTime.current < 15) return;
     lastMoveTime.current = now;
 
-    const rect = canvasRef.current.getBoundingClientRect();
+    const rect = videoRef.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
     
-    socketRef.current?.emit('input', { type: 'move', px, py });
+    sendInput({ type: 'move', px, py });
   };
 
   return (
@@ -166,10 +195,13 @@ const RemoteViewer: React.FC = () => {
           <div className="flex-1 bg-black flex items-center justify-center overflow-auto p-4">
             {activeTab === 'stream' ? (
               <div className="relative shadow-2xl border border-slate-800">
-                <canvas 
-                  ref={canvasRef} 
+                <video 
+                  autoPlay
+                  playsInline
+                  muted
+                  ref={videoRef} 
                   tabIndex={0}
-                  onClick={handleCanvasClick}
+                  onClick={handleVideoClick}
                   onContextMenu={handleContextMenu}
                   onMouseMove={handleMouseMove}
                   onKeyDown={handleKeyDown}
